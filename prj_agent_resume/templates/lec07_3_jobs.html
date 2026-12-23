@@ -1,0 +1,104 @@
+<style>
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.filters .input{width:280px}
+.filters .select{width:auto}
+.chip{height:34px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:12.5px;cursor:pointer;color:var(--sub)}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.tbl-wrap{overflow:auto;max-height:calc(100vh - 290px);border-radius:10px;border:1px solid var(--line)}
+.jk-table td .bar{width:70px;margin-top:5px}
+.duty{color:var(--sub);font-size:12px;max-width:240px}
+tr.applied-row{background:#f6fdf9}
+</style>
+
+<div class="card">
+  <div class="card-h">
+    <h3>업체 채용공고 목록</h3>
+    <span class="sub">출처: 잡코리아 'AI 개발자' 검색 결과 (lec07_jobkorea_ai.html)</span>
+    <div class="right">
+      {% if meta.ai %}<span class="tag green">AI 매칭 {{ meta.updated }}</span>{% else %}<span class="tag orange">매칭률: 키워드 추정</span>{% endif %}
+      <span class="tag blue" id="cnt">{{ jobs|length }}건</span>
+    </div>
+  </div>
+
+  <div class="filters">
+    <input class="input" id="q" placeholder="회사명 · 공고명 · 직무 · 지역 검색" value="{{ request.args.get('q','') }}">
+    <button class="chip on" data-f="all">전체</button>
+    <button class="chip" data-f="entry">신입가능</button>
+    <button class="chip" data-f="now">즉시지원</button>
+    <button class="chip" data-f="high">매칭 80%↑</button>
+    <button class="chip" data-f="todo">미지원</button>
+    <select class="select" id="sort" style="margin-left:auto">
+      <option value="score">매칭률 높은순</option>
+      <option value="deadline">마감 임박순</option>
+      <option value="company">회사명순</option>
+    </select>
+  </div>
+
+  <div class="tbl-wrap">
+  <table class="jk-table" id="jobTable">
+    <thead><tr>
+      <th>매칭률</th><th>업체명 / 공고명</th><th>신입지원가능</th><th>주소</th><th>마감일</th><th>지원방식</th><th>직무</th><th>상태</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for j in jobs %}
+    <tr class="{{ 'applied-row' if j.applied }}"
+        data-score="{{ j.score }}" data-entry="{{ 1 if j.entry_ok else 0 }}" data-now="{{ 1 if j.apply_type.startswith('즉시') else 0 }}"
+        data-applied="{{ 1 if j.applied else 0 }}" data-deadline="{{ j.deadline if j.deadline[:2]=='20' else '9999' }}" data-company="{{ j.company }}"
+        data-text="{{ (j.company ~ ' ' ~ j.title ~ ' ' ~ j.duty ~ ' ' ~ j.address)|lower }}">
+      <td class="nowrap" title="{{ j.reason }}">
+        <span class="score-pill {{ 's-hi' if j.score>=80 else ('s-mid' if j.score>=60 else 's-lo') }}">{{ j.score }}%</span>
+        <div class="bar"><i style="width:{{ j.score }}%"></i></div>
+      </td>
+      <td><div class="co">{{ j.company }}</div><div class="jt">{{ j.title }}</div>
+          {% if j.salary %}<div class="muted" style="font-size:11.5px;margin-top:2px">{{ j.salary }}</div>{% endif %}</td>
+      <td class="nowrap">{% if j.entry_ok %}<span class="tag blue">가능</span>{% endif %}
+          {% if j.career %}<div class="muted" style="font-size:11px;margin-top:3px">{{ j.career }}</div>{% endif %}</td>
+      <td class="nowrap">{{ j.address }}</td>
+      <td class="nowrap">{{ j.deadline }}<div class="muted" style="font-size:11px">{{ j.dday }}</div></td>
+      <td><a class="jk-btn {{ 'jk-now' if j.apply_type.startswith('즉시') else 'jk-home' }}" href="{{ j.apply_href }}" target="_blank" rel="noopener noreferrer">{{ j.apply_type }}</a></td>
+      <td class="duty">{{ j.duty }}</td>
+      <td class="nowrap">{% if j.applied %}<span class="tag green">지원완료</span><div class="muted" style="font-size:11px;margin-top:3px">{{ j.applied.sent_at[5:16] }}</div>
+          {% else %}<span class="tag">미지원</span>{% endif %}</td>
+      <td class="nowrap"><a href="/apply/{{ j.id }}" class="btn sm {{ '' if j.applied else 'primary' }} ajax-link">{{ '재지원' if j.applied else '메일 지원' }}</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="empty" id="noRow" style="display:none">조건에 맞는 공고가 없습니다.</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let f = 'all';
+  const $rows = $('#jobTable tbody tr');
+  function apply(){
+    const q = $('#q').val().trim().toLowerCase();
+    let n = 0;
+    $rows.each(function(){
+      const d = $(this).data();
+      let ok = !q || String(d.text).includes(q);
+      if(f==='entry') ok = ok && d.entry==1;
+      if(f==='now') ok = ok && d.now==1;
+      if(f==='high') ok = ok && d.score>=80;
+      if(f==='todo') ok = ok && d.applied==0;
+      $(this).toggle(ok); if(ok) n++;
+    });
+    $('#cnt').text(n + '건'); $('#noRow').toggle(n===0);
+  }
+  function sort(){
+    const k = $('#sort').val();
+    const arr = $rows.get().sort((a,b) => {
+      const A=$(a).data(), B=$(b).data();
+      if(k==='score') return B.score - A.score;
+      if(k==='deadline') return String(A.deadline).localeCompare(String(B.deadline));
+      return String(A.company).localeCompare(String(B.company), 'ko');
+    });
+    $('#jobTable tbody').append(arr);
+  }
+  $('.chip').on('click', function(){ $('.chip').removeClass('on'); $(this).addClass('on'); f=$(this).data('f'); apply(); });
+  $('#q').on('input', apply);
+  $('#sort').on('change', sort);
+  sort(); apply();
+})();
+</script>

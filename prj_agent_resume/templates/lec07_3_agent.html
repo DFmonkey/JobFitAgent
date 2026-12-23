@@ -1,0 +1,80 @@
+<style>
+.agent-grid{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+.chat{height:calc(100vh - 330px);min-height:360px;overflow:auto;padding:4px 4px 12px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:85%;padding:12px 16px;border-radius:14px;font-size:13.5px}
+.msg.user{align-self:flex-end;background:var(--primary);color:#fff;border-bottom-right-radius:4px;white-space:pre-wrap}
+.msg.bot{align-self:flex-start;background:#f7f8fb;border:1px solid var(--line);border-bottom-left-radius:4px}
+.logs{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:12px}
+.logs div{padding:3px 0;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.composer{display:flex;gap:10px;margin-top:12px}
+.composer textarea{min-height:58px;height:58px}
+.ex{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-size:12.5px;line-height:1.5}
+.ex:hover{border-color:var(--primary);background:var(--primary-l)}
+.tool{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:12.5px}
+.switch{display:flex;align-items:center;gap:8px;padding:12px;border-radius:10px;background:var(--orange-l);font-size:12.5px;color:#8a4a00;margin-top:6px}
+.switch input{width:16px;height:16px;accent-color:var(--red)}
+</style>
+
+<div class="agent-grid">
+  <div class="card">
+    <div class="card-h"><h3>✦ 취업 지원 자동화 에이전트</h3><span class="sub">Claude Tool Use · Agent Loop (MY_AGENT_LOOP)</span>
+      <div class="right"><button class="btn sm" id="btnClear">대화 지우기</button></div></div>
+    <div class="chat" id="chat">
+      <div class="msg bot">안녕하세요! 이력서와 수집된 채용공고를 바탕으로 <b>공고 분석 · 적합도 비교 · 지원 메일 발송</b>까지 대신 처리해 드려요.<br>오른쪽 예시를 눌러 시작해 보세요.</div>
+    </div>
+    <div class="composer">
+      <textarea class="textarea" id="prompt" placeholder="예) 매칭률 상위 3개 공고를 비교 분석하고 가장 적합한 회사를 추천해줘  (Ctrl+Enter 전송)"></textarea>
+      <button class="btn primary" id="btnRun" style="height:58px;padding:0 22px">실행</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-h"><h3>예시 요청</h3></div>
+      <button class="ex">매칭률 상위 5개 공고를 표로 정리하고 각각의 강점/약점을 한 줄씩 알려줘.</button>
+      <button class="ex">신입 지원 가능한 'LLM' 또는 '에이전트' 관련 공고 중 가장 적합한 곳 1개를 골라 상세 분석해줘.</button>
+      <button class="ex">이력서를 읽고 가장 적합한 회사를 선정해 지원 메일을 발송해줘. (수신자: {{ mail_id or 'your@gmail.com' }})</button>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>사용 가능한 툴</h3></div>
+      <div class="tool"><span class="tag blue">MY_CALL_PDF</span> 이력서 PDF 추출</div>
+      <div class="tool"><span class="tag blue">MY_CALL_JOB_LIST</span> 채용공고 조회</div>
+      <div class="tool"><span class="tag blue">MY_CALL_MATCH_JOB</span> 적합도 분석</div>
+      <div class="tool"><span class="tag blue">MY_CALL_SEND_EMAIL</span> 지원 메일 발송</div>
+      <label class="switch"><input type="checkbox" id="realSend"> 실제 메일 발송 허용 (해제 시 모의 발송)</label>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">첨부: {{ resume_info.name }}{{ ', ' ~ portfolio_info.name if portfolio_info.exists }}</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const TOOL_KO = {MY_CALL_PDF:'이력서 읽기', MY_CALL_JOB_LIST:'공고 조회', MY_CALL_MATCH_JOB:'적합도 분석', MY_CALL_SEND_EMAIL:'메일 발송'};
+  function add(cls, html){ const $m=$('<div class="msg"></div>').addClass(cls).html(html); $('#chat').append($m); $('#chat').scrollTop(1e9); return $m; }
+
+  $('.ex').on('click', function(){ $('#prompt').val($(this).text()).focus(); });
+  $('#btnClear').on('click', () => $('#chat .msg').slice(1).remove());
+  $('#prompt').on('keydown', e => { if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) $('#btnRun').click(); });
+
+  $('#btnRun').on('click', function(){
+    const msg = $('#prompt').val().trim(); if(!msg) return;
+    const real = $('#realSend').is(':checked');
+    if(real && /메일|발송|지원/.test(msg) && !confirm('실제 메일 발송이 허용된 상태입니다. 계속할까요?')) return;
+    add('user', esc(msg)); $('#prompt').val('');
+    const $b = $(this); btnLoading($b, true, '');
+    const $p = add('bot', '<span class="spinner"></span> 에이전트가 작업 중입니다... (툴 호출 포함 최대 1~2분)');
+    $.ajax({url:'/api/agent', method:'POST', contentType:'application/json', data: JSON.stringify({message: msg, real_send: real}), timeout: 300000})
+      .done(r => {
+        let logs = '';
+        if(r.logs && r.logs.length){
+          logs = '<div class="logs"><b>실행한 툴</b>' + r.logs.map(l =>
+            '<div>' + (l.error?'⚠':'✓') + ' [' + l.turn + '] ' + esc(TOOL_KO[l.tool]||l.tool) + ' — ' + esc(JSON.stringify(l.input)) + '</div>').join('') + '</div>';
+        }
+        $p.html('<div class="md">' + md(r.answer) + '</div>' + logs);
+        if(r.logs && r.logs.some(l => l.tool==='MY_CALL_SEND_EMAIL' && !l.error && real)) toast('메일 발송 내역이 메일발송리스트에 기록되었습니다.', 'ok');
+      })
+      .fail(xhr => $p.html('<span class="tag red">' + esc(ajaxError(xhr)) + '</span>'))
+      .always(() => { btnLoading($b, false); $('#chat').scrollTop(1e9); });
+  });
+})();
+</script>

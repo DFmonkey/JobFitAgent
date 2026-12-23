@@ -1,0 +1,185 @@
+<style>
+.apply-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:start}
+.job-card .co{font-size:18px}
+.job-card .tt{font-size:14px;color:var(--sub);margin:4px 0 14px}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:8px 12px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.big-score{display:flex;align-items:center;gap:16px;padding:14px;border-radius:12px;background:#f7f8fb;margin:16px 0}
+.big-score .ring{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;position:relative;flex:0 0 72px}
+.big-score .ring:before{content:"";position:absolute;inset:7px;background:#f7f8fb;border-radius:50%}
+.big-score .ring b{position:relative;font-size:18px}
+.att-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.att{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.att .fi{width:34px;height:34px;border-radius:8px;background:#fdecea;color:#d93025;display:grid;place-items:center;font-size:10.5px;font-weight:800}
+.att .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.att .sz{color:var(--muted);font-size:12px}
+.att input{width:16px;height:16px;accent-color:var(--primary)}
+.att.missing{opacity:.55;border-style:dashed}
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pick a{display:block;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff;transition:.15s}
+.pick a:hover{border-color:var(--primary);box-shadow:var(--shadow)}
+.notice{padding:12px 14px;border-radius:10px;font-size:13px;margin-bottom:14px}
+.notice.ok{background:var(--green-l);color:#0b6b3d}
+.notice.warn{background:var(--orange-l);color:#8a4a00}
+.cnt{font-size:12px;color:var(--muted);text-align:right;margin-top:4px}
+</style>
+
+{% if not job %}
+<div class="card">
+  <div class="card-h"><h3>지원할 공고를 선택하세요</h3><span class="sub">매칭률 높은 순</span>
+    <div class="right"><a href="/jobs" data-nav="jobs" class="btn sm">전체 목록에서 찾기</a></div></div>
+  <div class="pick">
+    {% for j in jobs[:12] %}
+    <a href="/apply/{{ j.id }}" class="ajax-link">
+      <div style="display:flex;align-items:center;gap:8px"><b>{{ j.company }}</b>
+        <span class="score-pill {{ 's-hi' if j.score>=80 else ('s-mid' if j.score>=60 else 's-lo') }}" style="margin-left:auto">{{ j.score }}%</span></div>
+      <div class="sub" style="font-size:12.5px;margin-top:6px;height:38px;overflow:hidden">{{ j.title }}</div>
+      <div style="margin-top:8px">{% if j.applied %}<span class="tag green">지원완료</span>{% else %}<span class="tag">미지원</span>{% endif %}
+        <span class="tag">{{ j.dday }}</span></div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+{% set c = '#12b76a' if job.score>=80 else ('#3d5afe' if job.score>=60 else '#94a3b8') %}
+<div class="apply-grid">
+  <!-- 좌측 : 공고 + AI 분석 -->
+  <div class="grid">
+    <div class="card job-card">
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        {% if job.entry_ok %}<span class="tag blue">신입가능</span>{% endif %}
+        <span class="tag {{ 'orange' if job.dday.startswith('D-') }}">{{ job.dday }}</span>
+        {% if job.applied %}<span class="tag green">지원완료</span>{% endif %}
+        <a href="/apply" class="btn sm ajax-link" style="margin-left:auto">← 다른 공고</a>
+      </div>
+      <div class="co">{{ job.company }}</div>
+      <div class="tt">{{ job.title }}</div>
+      <dl class="kv">
+        <dt>경력</dt><dd>{{ job.career or '-' }}</dd>
+        <dt>근무지</dt><dd>{{ job.address or '-' }}</dd>
+        <dt>마감일</dt><dd>{{ job.deadline }}</dd>
+        <dt>급여</dt><dd>{{ job.salary or '회사내규' }}</dd>
+        <dt>직무</dt><dd>{{ job.duty }}</dd>
+        <dt>원문</dt><dd><a href="{{ job.link }}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">잡코리아에서 보기 ↗</a></dd>
+      </dl>
+      <div class="big-score">
+        <div class="ring" style="background:conic-gradient({{ c }} {{ job.score*3.6 }}deg,#e5e7ef 0)"><b style="color:{{ c }}">{{ job.score }}%</b></div>
+        <div><b>매칭률 {{ job.score }}%</b> <span class="tag {{ 'green' if job.score_src=='AI' else 'orange' }}">{{ job.score_src }}</span>
+          <div class="sub" style="font-size:12.5px;margin-top:4px">{{ job.reason }}</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>AI 적합도 상세 분석</h3>
+        <span class="sub">{{ detail.updated if detail else 'MY_CALL_MATCH_JOB' }}</span>
+        <div class="right"><button class="btn sm soft" id="btnAnalyze">{{ '↻ 다시 분석' if detail else '✦ 분석 실행' }}</button></div></div>
+      <div class="md" id="analysis">{% if not detail %}<div class="muted">이력서와 공고의 적합도(점수·강점·부족한 점·총평·개선방향·합격확률)를 AI가 분석합니다.</div>{% endif %}</div>
+    </div>
+  </div>
+
+  <!-- 우측 : 메일 작성 -->
+  <div class="card">
+    <div class="card-h"><h3>✉ 지원 메일 작성</h3>
+      <div class="right"><button class="btn sm soft" id="btnDraft">✦ AI 초안 작성</button></div></div>
+
+    {% if job.applied %}<div class="notice ok">✓ {{ job.applied.sent_at }} 에 {{ job.applied.to }} 로 지원 메일을 보냈습니다. 다시 보내면 재지원으로 기록됩니다.</div>{% endif %}
+    {% if not mail_ready %}<div class="notice warn">⚠ .env 에 MAIL_ID / MAIL_PW(Gmail 앱 비밀번호)가 없어 발송할 수 없습니다.</div>{% endif %}
+
+    <div style="margin-bottom:14px">
+      <label class="lb">받는 사람 (채용 담당자 이메일)</label>
+      <div style="display:flex;gap:8px">
+        <input class="input" id="to" placeholder="recruit@company.com">
+        {% if mail_id %}<button class="btn" id="btnMe" type="button" title="{{ mail_id }}">내 메일로 테스트</button>{% endif %}
+      </div>
+    </div>
+    <div style="margin-bottom:14px">
+      <label class="lb">제목</label>
+      <input class="input" id="title" value="[지원] {{ job.title[:40] }} - 홍길동">
+    </div>
+    <div style="margin-bottom:14px">
+      <label class="lb">본문 <span class="muted" style="font-weight:400">(200자 이내 권장, 맺음말 '감사합니다.')</span></label>
+      <textarea class="textarea" id="body">안녕하세요, {{ job.company }} 채용 담당자님.
+이번 공고를 보고 지원하게 된 신입 개발자 홍길동입니다.
+이력서와 포트폴리오를 첨부드리니 검토 부탁드립니다.
+감사합니다.</textarea>
+      <div class="cnt"><span id="len">0</span>자</div>
+    </div>
+
+    <label class="lb">첨부파일</label>
+    <div class="att-list" id="attList">
+      {% for f in default_attach %}
+      <label class="att"><input type="checkbox" value="{{ f.id }}" checked>
+        <span class="fi">PDF</span><span class="nm">{{ f.name }}</span>
+        <span class="tag">{{ '이력서' if f.id==state.resume else '포트폴리오' }}</span>
+        <span class="sz">{{ (f.size/1024)|round|int }}KB</span></label>
+      {% endfor %}
+      {% if not portfolio_info.exists %}
+      <div class="att missing"><span class="fi">PDF</span><span class="nm">{{ portfolio_info.name }}</span><span class="tag red">파일 없음</span></div>
+      {% endif %}
+    </div>
+    <div class="dropzone" id="dz">
+      <input type="file" multiple accept=".pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.zip">
+      <span class="big">⇪</span>
+      <div class="dz-msg">다른 이력서·포트폴리오를 <b>여기로 드래그</b>하거나 클릭해 첨부하세요<br><span class="muted" style="font-size:12px">PDF, DOCX, HWP, PPTX, ZIP · 최대 20MB (기본 서류 체크 해제 시 대체 첨부)</span></div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <a href="/jobs" data-nav="jobs" class="btn lg">취소</a>
+      <button class="btn primary lg" id="btnSend" style="flex:1" {{ 'disabled' if not mail_ready }}>지원 메일 발송</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const JOB_ID = {{ job.id|tojson }};
+  {% if detail %}$('#analysis').html(md({{ detail.text|tojson }}));{% endif %}
+
+  const upd = () => $('#len').text($('#body').val().length);
+  $('#body').on('input', upd); upd();
+  $('#btnMe').on('click', () => $('#to').val({{ mail_id|tojson }}));
+
+  $('#btnAnalyze').on('click', function(){
+    const $b = $(this); btnLoading($b, true, '분석 중...');
+    $('#analysis').html('<div class="muted"><span class="spinner"></span> AI가 이력서와 공고를 비교하고 있습니다...</div>');
+    $.ajax({url:'/api/match/' + JOB_ID, method:'POST'})
+      .done(r => $('#analysis').html(md(r.result)))
+      .fail(xhr => { $('#analysis').html('<div class="tag red">' + esc(ajaxError(xhr)) + '</div>'); })
+      .always(() => btnLoading($b, false));
+  });
+
+  $('#btnDraft').on('click', function(){
+    const $b = $(this); btnLoading($b, true, '작성 중...');
+    $.ajax({url:'/api/draft/' + JOB_ID, method:'POST'})
+      .done(r => { $('#title').val(r.title); $('#body').val(r.content); upd(); toast('초안 작성 완료 (' + r.source + ')', r.source==='AI'?'ok':''); })
+      .fail(xhr => toast(ajaxError(xhr), 'err'))
+      .always(() => btnLoading($b, false));
+  });
+
+  bindDropzone($('#dz'), '', res => {
+    const f = res.file;
+    $('#attList').append(
+      $('<label class="att"></label>').append(
+        $('<input type="checkbox" checked>').val(f.id),
+        $('<span class="fi"></span>').text((f.name.split('.').pop() || '').toUpperCase().slice(0,4)),
+        $('<span class="nm"></span>').text(f.name),
+        $('<span class="tag blue">추가 첨부</span>'),
+        $('<span class="sz"></span>').text(Math.round(f.size/1024) + 'KB')));
+  });
+
+  $('#btnSend').on('click', function(){
+    const data = {
+      job_id: JOB_ID, to: $('#to').val().trim(), title: $('#title').val().trim(), content: $('#body').val().trim(),
+      attachments: $('#attList input:checked').map((i,e)=>e.value).get()
+    };
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.to)){ toast('받는 사람 이메일을 확인하세요.', 'err'); $('#to').focus(); return; }
+    if(!data.title || !data.content){ toast('제목과 본문을 입력하세요.', 'err'); return; }
+    if(!confirm(data.to + ' 로 지원 메일을 발송할까요?\n첨부 ' + data.attachments.length + '건')) return;
+    const $b = $(this); btnLoading($b, true, '발송 중...');
+    $.ajax({url:'/api/apply', method:'POST', contentType:'application/json', data: JSON.stringify(data)})
+      .done(r => { toast('지원 메일 발송 완료!', 'ok'); go('/sent'); })
+      .fail(xhr => { toast(ajaxError(xhr), 'err'); btnLoading($b, false); });
+  });
+})();
+</script>
+{% endif %}

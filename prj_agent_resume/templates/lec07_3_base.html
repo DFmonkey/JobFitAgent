@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareerMate AI · 이력지원 에이전트</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6fb; --card:#fff; --line:#e6e9f0; --text:#1f2430; --sub:#6b7280; --muted:#9aa1ad;
+  --primary:#3d5afe; --primary-d:#2f47d9; --primary-l:#eef1ff;
+  --green:#12b76a; --green-l:#e8f8f0; --orange:#f79009; --orange-l:#fff4e5;
+  --red:#f04438; --red-l:#fdecea; --navy:#151a2d; --navy-2:#1e2540;
+  --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Pretendard,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+
+/* ---------- layout ---------- */
+.app{display:flex;min-height:100vh}
+.sidebar{width:236px;flex:0 0 236px;background:var(--navy);color:#c9cfe4;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:22px 22px 26px;color:#fff;font-weight:800;font-size:17px;letter-spacing:-.3px}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#5b7cff,#8b5cf6);display:grid;place-items:center;font-size:16px}
+.brand small{display:block;font-size:11px;font-weight:500;color:#8890ad;letter-spacing:0}
+.nav{list-style:none;margin:0;padding:0 12px;flex:1}
+.nav li a{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:10px;margin-bottom:4px;font-weight:500;transition:.15s}
+.nav li a:hover{background:var(--navy-2);color:#fff}
+.nav li a.active{background:var(--primary);color:#fff;box-shadow:0 6px 16px rgba(61,90,254,.35)}
+.nav .ico{width:20px;text-align:center;font-size:15px}
+.nav .badge{margin-left:auto;background:rgba(255,255,255,.15);font-size:11px;padding:1px 8px;border-radius:20px}
+.side-foot{margin:12px;padding:14px;border-radius:12px;background:var(--navy-2);font-size:12px}
+.side-foot b{color:#fff;display:block;margin-bottom:6px;font-size:12.5px}
+.side-foot .row{display:flex;align-items:center;gap:6px;margin:3px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 8px}
+.dot.on{background:var(--green)} .dot.off{background:var(--red)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:68px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 32px;gap:16px;position:sticky;top:0;z-index:20}
+.topbar h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.3px}
+.topbar .crumb{color:var(--muted);font-size:12.5px}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.search-top{display:flex;align-items:center;background:var(--bg);border-radius:10px;padding:0 12px;height:38px;width:280px}
+.search-top input{border:0;background:transparent;outline:0;flex:1;font-family:inherit;font-size:13px}
+.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#ffb36b,#ff7a59);color:#fff;display:grid;place-items:center;font-weight:700}
+#content{padding:28px 32px 48px;flex:1;transition:opacity .15s}
+#content.loading{opacity:.35;pointer-events:none}
+
+/* ---------- 공통 컴포넌트 ---------- */
+.grid{display:grid;gap:20px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid var(--line);padding:22px}
+.card-h{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.card-h h3{margin:0;font-size:16px;font-weight:700}
+.card-h .sub{color:var(--sub);font-size:12.5px}
+.card-h .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px;cursor:pointer;color:var(--text);transition:.15s;white-space:nowrap}
+.btn:hover{border-color:#c8cdd8;background:#fafbfd}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:var(--primary-d)}
+.btn.soft{background:var(--primary-l);border-color:transparent;color:var(--primary)}
+.btn.soft:hover{background:#e2e7ff}
+.btn.green{background:var(--green);border-color:var(--green);color:#fff}
+.btn.danger{color:var(--red)}
+.btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+.btn.lg{height:46px;padding:0 22px;font-size:15px;border-radius:11px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600;background:#f1f3f7;color:#4b5563;white-space:nowrap}
+.tag.blue{background:var(--primary-l);color:var(--primary)}
+.tag.green{background:var(--green-l);color:#0b8a4f}
+.tag.orange{background:var(--orange-l);color:#b25e00}
+.tag.red{background:var(--red-l);color:#c4271c}
+.muted{color:var(--muted)} .sub{color:var(--sub)}
+.score-pill{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:26px;padding:0 8px;border-radius:8px;font-weight:800;font-size:13px}
+.s-hi{background:var(--green-l);color:#0b8a4f} .s-mid{background:var(--primary-l);color:var(--primary)} .s-lo{background:#f1f3f7;color:#6b7280}
+.bar{height:6px;background:#eef0f5;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#5b7cff,#8b5cf6)}
+.input,.textarea,.select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px;outline:0;background:#fff;transition:.15s}
+.input:focus,.textarea:focus,.select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(61,90,254,.12)}
+.textarea{resize:vertical;min-height:150px;line-height:1.6}
+label.lb{display:block;font-weight:600;font-size:12.5px;margin:0 0 6px;color:#374151}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+
+/* 드래그 첨부 */
+.dropzone{border:2px dashed #c9d1ea;border-radius:12px;padding:22px;text-align:center;background:#fafbff;cursor:pointer;transition:.15s;color:var(--sub)}
+.dropzone .big{font-size:26px;display:block;margin-bottom:4px}
+.dropzone b{color:var(--primary)}
+.dropzone.over{border-color:var(--primary);background:var(--primary-l);transform:scale(1.01)}
+.dropzone input{display:none}
+
+/* 마크다운 결과 */
+.md{font-size:13.5px;line-height:1.7}
+.md table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}
+.md th,.md td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+.md th{background:#f7f8fb}
+.md h1,.md h2,.md h3,.md h4{font-size:15px;margin:16px 0 8px}
+.md p{margin:6px 0}
+
+/* 테이블 (lec07_jobkorea_ai.html jk-table 디자인 확장) */
+.jk-table{border-collapse:collapse;font-size:13px;width:100%}
+.jk-table th{background:#f7f8fb;color:#4b5563;font-weight:600;font-size:12.5px;position:sticky;top:0}
+.jk-table th,.jk-table td{padding:11px 12px;text-align:left;vertical-align:middle;border:0;border-bottom:1px solid var(--line)}
+.jk-table tbody tr{transition:background .12s}
+.jk-table tbody tr:hover{background:#fafbff}
+.jk-table .nowrap{white-space:nowrap}
+.jk-table a.jk-btn{display:inline-block;padding:5px 12px;border:1px solid;border-radius:7px;font-weight:600;font-size:12px;white-space:nowrap;cursor:pointer;transition:background-color .15s,color .15s,box-shadow .15s,transform .08s}
+.jk-table a.jk-now{background:#eaf2ff;border-color:#2f6fde;color:#1a56c4}
+.jk-table a.jk-home{background:#fff;border-color:#8a8f98;color:#33373d}
+.jk-table a.jk-now:hover{background:#1a56c4;color:#fff;box-shadow:0 3px 8px rgba(26,86,196,.35)}
+.jk-table a.jk-home:hover{background:#33373d;color:#fff}
+.jk-table a.jk-btn:active{transform:scale(.94)}
+.co{font-weight:700} .jt{color:var(--sub);font-size:12.5px;margin-top:2px;max-width:420px}
+
+/* toast / overlay */
+#toast{position:fixed;right:24px;bottom:24px;z-index:100;display:flex;flex-direction:column;gap:8px}
+.toast{background:#1f2430;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px;max-width:380px;animation:tin .2s}
+.toast.ok{background:#0f9d58} .toast.err{background:#d93025}
+@keyframes tin{from{transform:translateY(10px);opacity:0}}
+.spinner{width:16px;height:16px;border:2px solid rgba(0,0,0,.12);border-top-color:var(--primary);border-radius:50%;display:inline-block;animation:spin .7s linear infinite;vertical-align:-3px}
+.btn.primary .spinner,.btn.green .spinner{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}
+#pagebar{position:fixed;top:0;left:0;height:3px;background:var(--primary);width:0;z-index:200;transition:width .25s}
+
+@media (max-width:1100px){.sidebar{width:72px;flex-basis:72px}.brand span,.nav .txt,.nav .badge,.side-foot{display:none}.search-top{display:none}}
+</style>
+</head>
+<body>
+<div id="pagebar"></div>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">✦</div><span>CareerMate AI<small>이력지원 에이전트</small></span></div>
+    <ul class="nav">
+      <li><a href="/" data-nav="dashboard"><span class="ico">▦</span><span class="txt">대시보드</span></a></li>
+      <li><a href="/jobs" data-nav="jobs"><span class="ico">☰</span><span class="txt">채용공고</span></a></li>
+      <li><a href="/apply" data-nav="apply"><span class="ico">✉</span><span class="txt">지원하기</span></a></li>
+      <li><a href="/sent" data-nav="sent"><span class="ico">✓</span><span class="txt">메일발송리스트</span></a></li>
+      <li><a href="/resume" data-nav="resume"><span class="ico">▤</span><span class="txt">이력서 관리</span></a></li>
+      <li><a href="/agent" data-nav="agent"><span class="ico">✦</span><span class="txt">AI 에이전트</span><span class="badge">Beta</span></a></li>
+    </ul>
+    <div class="side-foot" id="sideStatus">
+      <b>현재 지원 서류</b>
+      <div class="row"><span class="dot {{ 'on' if resume_info.exists else 'off' }}"></span>이력서 · <span id="sResume">{{ resume_info.name }}</span></div>
+      <div class="row"><span class="dot {{ 'on' if portfolio_info.exists else 'off' }}"></span>포트폴리오 · <span id="sPort">{{ portfolio_info.name }}</span></div>
+      <div class="row"><span class="dot {{ 'on' if mail_ready else 'off' }}"></span>Gmail {{ '연결됨' if mail_ready else '미설정(.env)' }}</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div><div class="crumb" id="crumb">CareerMate AI</div><h1 id="pageTitle">{{ pages[page] }}</h1></div>
+      <div class="right">
+        <div class="search-top"><span class="muted">⌕</span><input id="globalSearch" placeholder="회사명, 공고명, 직무 검색 후 Enter"></div>
+        <div class="avatar">홍</div>
+      </div>
+    </header>
+    <main id="content"></main>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   공통 유틸
+   ========================================================= */
+const PAGES = {{ pages|tojson }};
+function toast(msg, type){
+  const $t = $('<div class="toast"></div>').addClass(type||'').text(msg);
+  $('#toast').append($t); setTimeout(()=> $t.fadeOut(300, ()=> $t.remove()), 3500);
+}
+function md(text){ return DOMPurify.sanitize(marked.parse(text || '')); }
+function esc(s){ return $('<div>').text(s==null?'':String(s)).html(); }
+function ajaxError(xhr){ return (xhr.responseJSON && xhr.responseJSON.error) || ('요청 실패 (' + xhr.status + ')'); }
+function btnLoading($b, on, text){
+  if(on){ $b.data('html', $b.html()).prop('disabled', true).html('<span class="spinner"></span> ' + (text||'처리중...')); }
+  else { $b.prop('disabled', false).html($b.data('html')); }
+}
+function scoreCls(s){ return s>=80?'s-hi':(s>=60?'s-mid':'s-lo'); }
+
+/* =========================================================
+   비동기 페이지 이동 (Ajax + history.pushState)
+   ========================================================= */
+let navXhr = null;
+function pageKey(path){ const seg = path.split('/')[1] || 'dashboard'; return PAGES[seg] ? seg : 'dashboard'; }
+
+function loadPage(url, push){
+  const u = new URL(url, location.origin);
+  const key = pageKey(u.pathname);
+  const partial = '/partial' + (u.pathname === '/' ? '/dashboard' : u.pathname) + u.search;
+  if(navXhr) navXhr.abort();
+  $('#pagebar').css('width','60%'); $('#content').addClass('loading');
+  navXhr = $.ajax({ url: partial, method: 'GET', dataType: 'html' })
+    .done(html => {
+      if(push) history.pushState({url: u.pathname + u.search}, '', u.pathname + u.search);
+      $('#content').html(html);
+      $('#pageTitle').text(PAGES[key]); $('#crumb').text('CareerMate AI / ' + PAGES[key]);
+      document.title = PAGES[key] + ' · CareerMate AI';
+      $('.nav a').removeClass('active').filter('[data-nav="'+key+'"]').addClass('active');
+      window.scrollTo(0,0);
+    })
+    .fail((xhr, st) => { if(st !== 'abort') toast('페이지를 불러오지 못했습니다. ' + ajaxError(xhr), 'err'); })
+    .always(() => { $('#content').removeClass('loading'); $('#pagebar').css('width','100%'); setTimeout(()=>$('#pagebar').css('width',0),250); });
+}
+function go(url){ loadPage(url, true); }
+
+/* 내부 링크는 모두 비동기 이동 (data-nav / .ajax-link) */
+$(document).on('click', 'a[data-nav], a.ajax-link', function(e){
+  if(e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); go($(this).attr('href'));
+});
+window.addEventListener('popstate', () => loadPage(location.pathname + location.search, false));
+
+/* 사이드바 현재 서류 상태 갱신 */
+function refreshSide(state){
+  if(!state) return;
+  const n = id => id ? id.split(':').slice(1).join(':').replace(/^[0-9a-f]{8}_/, '') : '-';
+  $('#sResume').text(n(state.resume)); $('#sPort').text(n(state.portfolio));
+}
+
+/* 전역 검색 -> 채용공고 화면 */
+$('#globalSearch').on('keydown', function(e){
+  if(e.key === 'Enter'){ go('/jobs?q=' + encodeURIComponent($(this).val().trim())); }
+});
+
+/* 드래그 첨부 공통: $zone 에 드롭/선택된 파일을 /api/upload 로 비동기 업로드 */
+function bindDropzone($zone, role, onDone){
+  const $input = $zone.find('input[type=file]');
+  $zone.on('click', e => { if(e.target !== $input[0]) $input.trigger('click'); });
+  $zone.on('dragenter dragover', e => { e.preventDefault(); e.stopPropagation(); $zone.addClass('over'); });
+  $zone.on('dragleave drop', e => { e.preventDefault(); e.stopPropagation(); $zone.removeClass('over'); });
+  $zone.on('drop', e => upload(e.originalEvent.dataTransfer.files));
+  $input.on('change', function(){ upload(this.files); this.value=''; });
+  function upload(files){
+    $.each(files, (i, f) => {
+      const fd = new FormData(); fd.append('file', f); fd.append('role', role || '');
+      const $msg = $zone.find('.dz-msg'); const old = $msg.html();
+      $msg.html('<span class="spinner"></span> ' + esc(f.name) + ' 업로드 중...');
+      $.ajax({ url:'/api/upload', method:'POST', data:fd, processData:false, contentType:false })
+        .done(res => { toast('업로드 완료: ' + res.file.name, 'ok'); refreshSide(res.state); onDone && onDone(res); })
+        .fail(xhr => toast(ajaxError(xhr), 'err'))
+        .always(() => $msg.html(old));
+    });
+  }
+}
+
+/* 최초 진입 */
+$(function(){ loadPage(location.pathname + location.search, false); });
+</script>
+</body>
+</html>

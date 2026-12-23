@@ -1,0 +1,123 @@
+<style>
+.sstats{grid-template-columns:repeat(4,1fr)}
+.sstat .v{font-size:24px;font-weight:800} .sstat .l{color:var(--sub);font-size:12.5px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{border:0;background:none;padding:10px 16px;font-weight:600;color:var(--sub);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-size:13.5px}
+.tabs button.on{color:var(--primary);border-color:var(--primary)}
+.tabs .n{font-size:11px;background:#f1f3f7;border-radius:10px;padding:1px 7px;margin-left:4px}
+tr.detail td{background:#fafbff;padding:0!important}
+.mail-box{padding:14px 18px;display:grid;gap:10px}
+.mail{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.mail .h{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--sub);margin-bottom:6px;flex-wrap:wrap}
+.mail pre{white-space:pre-wrap;font-family:inherit;margin:6px 0 0;font-size:13px;line-height:1.6}
+.toggle{cursor:pointer;user-select:none}
+.progress{height:10px}
+</style>
+
+<div class="grid">
+  <div class="grid sstats">
+    <div class="card sstat"><div class="v">{{ stats.total }}</div><div class="l">전체 채용공고</div></div>
+    <div class="card sstat"><div class="v" style="color:var(--green)">{{ stats.applied }}</div><div class="l">지원완료 공고</div></div>
+    <div class="card sstat"><div class="v">{{ stats.mails }}</div><div class="l">총 발송 메일 <span class="muted">(실패 {{ stats.failed }})</span></div></div>
+    <div class="card sstat"><div class="v">{{ stats.rate }}%</div><div class="l">지원 진행률</div>
+      <div class="bar progress" style="margin-top:8px"><i style="width:{{ stats.rate }}%"></i></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h3>메일발송리스트</h3><span class="sub">업체 채용공고 목록 + 지원완료 현황</span>
+      <div class="right"><input class="input" id="sq" placeholder="회사/공고 검색" style="width:220px;height:34px">
+        <button class="btn sm" id="btnCsv">CSV 내보내기</button></div></div>
+
+    <div class="tabs">
+      <button class="on" data-t="all">전체<span class="n">{{ stats.total }}</span></button>
+      <button data-t="done">지원완료<span class="n">{{ stats.applied }}</span></button>
+      <button data-t="todo">미지원<span class="n">{{ stats.total - stats.applied }}</span></button>
+      <button data-t="log">발송 이력<span class="n">{{ stats.mails }}</span></button>
+    </div>
+
+    <!-- 공고 + 지원상태 -->
+    <div id="tabJobs">
+    <table class="jk-table" id="sentTable">
+      <thead><tr><th>상태</th><th>업체명 / 공고명</th><th>매칭률</th><th>마감일</th><th>지원일시</th><th>수신자</th><th>첨부</th><th></th></tr></thead>
+      <tbody>
+      {% for j in jobs %}
+      <tr class="jr" data-done="{{ 1 if j.applied else 0 }}" data-text="{{ (j.company ~ ' ' ~ j.title)|lower }}">
+        <td class="nowrap">{% if j.applied %}<span class="tag green">✓ 지원완료</span>{% else %}<span class="tag">미지원</span>{% endif %}</td>
+        <td><div class="co">{{ j.company }}</div><div class="jt">{{ j.title }}</div></td>
+        <td><span class="score-pill {{ 's-hi' if j.score>=80 else ('s-mid' if j.score>=60 else 's-lo') }}">{{ j.score }}%</span></td>
+        <td class="nowrap">{{ j.deadline }}<div class="muted" style="font-size:11px">{{ j.dday }}</div></td>
+        <td class="nowrap">{{ j.applied.sent_at if j.applied else '-' }}</td>
+        <td class="nowrap">{{ j.applied.to if j.applied else '-' }}</td>
+        <td class="nowrap">{{ (j.applied.attachments|length) ~ '건' if j.applied else '-' }}</td>
+        <td class="nowrap" style="text-align:right">
+          {% if j.history %}<button class="btn sm toggle" data-id="{{ j.id }}">메일 {{ j.history|length }}건 ▾</button>{% endif %}
+          <a href="/apply/{{ j.id }}" class="btn sm {{ '' if j.applied else 'primary' }} ajax-link">{{ '재지원' if j.applied else '지원하기' }}</a>
+        </td>
+      </tr>
+      {% if j.history %}
+      <tr class="detail" id="d-{{ j.id }}" style="display:none"><td colspan="8"><div class="mail-box">
+        {% for a in j.history %}
+        <div class="mail">
+          <div class="h"><span class="tag {{ 'green' if a.status=='지원완료' else 'red' }}">{{ a.status }}</span>
+            <span>{{ a.sent_at }}</span><span>→ {{ a.to }}</span><span class="tag">{{ '에이전트' if a.via=='agent' else '웹' }}</span>
+            {% for f in a.attachments %}<span class="tag blue">📎 {{ f }}</span>{% endfor %}</div>
+          <b>{{ a.title }}</b>
+          <pre>{{ a.content }}</pre>
+          {% if a.error %}<div class="tag red" style="margin-top:6px">{{ a.error[:200] }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div></td></tr>
+      {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+    <!-- 발송 이력 (시간순) -->
+    <div id="tabLog" style="display:none">
+      {% for a in apps %}
+      <div class="mail" style="margin-bottom:10px" data-text="{{ (a.company ~ ' ' ~ a.job_title ~ ' ' ~ a.title)|lower }}">
+        <div class="h"><span class="tag {{ 'green' if a.status=='지원완료' else 'red' }}">{{ a.status }}</span>
+          <b style="color:var(--text)">{{ a.company or '-' }}</b><span>{{ a.sent_at }}</span><span>→ {{ a.to }}</span>
+          {% for f in a.attachments %}<span class="tag blue">📎 {{ f }}</span>{% endfor %}</div>
+        <b>{{ a.title }}</b><pre>{{ a.content }}</pre>
+        {% if a.error %}<div class="tag red" style="margin-top:6px">{{ a.error[:200] }}</div>{% endif %}
+      </div>
+      {% else %}
+      <div class="empty">발송 이력이 없습니다.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let t = 'all';
+  function apply(){
+    const q = $('#sq').val().trim().toLowerCase();
+    $('#tabJobs').toggle(t!=='log'); $('#tabLog').toggle(t==='log');
+    $('#sentTable tr.jr').each(function(){
+      const d = $(this).data();
+      const ok = (!q || String(d.text).includes(q)) && (t==='all' || (t==='done' ? d.done==1 : d.done==0));
+      $(this).toggle(ok);
+      if(!ok) $(this).next('tr.detail').hide();
+    });
+    $('#tabLog .mail').each(function(){ $(this).toggle(!q || String($(this).data('text')).includes(q)); });
+  }
+  $('.tabs button').on('click', function(){ $('.tabs button').removeClass('on'); $(this).addClass('on'); t=$(this).data('t'); apply(); });
+  $('#sq').on('input', apply);
+  $('.toggle').on('click', function(){ $('#d-' + $(this).data('id')).toggle(); });
+
+  $('#btnCsv').on('click', function(){
+    const rows = [['상태','업체명','공고명','매칭률','마감일','지원일시','수신자']];
+    $('#sentTable tr.jr:visible').each(function(){
+      const td = $(this).children('td');
+      rows.push([td.eq(0).text().trim(), td.eq(1).find('.co').text(), td.eq(1).find('.jt').text(), td.eq(2).text().trim(),
+                 td.eq(3).contents().first().text().trim(), td.eq(4).text().trim(), td.eq(5).text().trim()]);
+    });
+    const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = '메일발송리스트.csv'; a.click();
+  });
+})();
+</script>

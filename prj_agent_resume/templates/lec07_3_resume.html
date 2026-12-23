@@ -1,0 +1,102 @@
+<style>
+.doc-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.doc{display:flex;gap:16px;align-items:center}
+.doc .thumb{width:64px;height:80px;border-radius:10px;background:linear-gradient(160deg,#fff,#eef1ff);border:1px solid var(--line);display:grid;place-items:center;font-weight:800;color:#d93025;font-size:13px;flex:0 0 64px}
+.doc .nm{font-weight:700;font-size:15px;word-break:break-all}
+.doc .acts{display:flex;gap:6px;margin-top:10px}
+.files .jk-table td{padding:9px 12px}
+.res-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;align-items:start}
+</style>
+
+<div class="grid">
+  <div class="doc-grid">
+    {% for role, info, label in [('resume', resume_info, '이력서'), ('portfolio', portfolio_info, '포트폴리오')] %}
+    <div class="card">
+      <div class="card-h"><h3>현재 {{ label }}</h3>
+        {% if info.exists %}<span class="tag green">사용 중</span>{% else %}<span class="tag red">파일 없음</span>{% endif %}
+        <span class="tag">{{ info.source }}</span></div>
+      <div class="doc">
+        <div class="thumb">PDF</div>
+        <div style="flex:1;min-width:0">
+          <div class="nm">{{ info.name }}</div>
+          <div class="sub" style="font-size:12.5px">{{ (info.size/1024)|round|int }}KB
+            {% if role=='resume' %}· 추출 텍스트 {{ text_len }}자{% endif %}</div>
+          <div class="acts">
+            {% if info.exists %}<a class="btn sm" href="/files/{{ info.id }}" target="_blank">미리보기</a>
+            <a class="btn sm" href="/files/{{ info.id }}?dl=1">다운로드</a>{% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="dropzone dz-role" data-role="{{ role }}" style="margin-top:16px">
+        <input type="file" accept="{{ '.pdf' if role=='resume' else '.pdf,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.zip' }}">
+        <span class="big">⇪</span>
+        <div class="dz-msg">새 {{ label }}를 <b>드래그 & 드롭</b>하거나 클릭하여 교체<br>
+          <span class="muted" style="font-size:12px">{{ 'PDF만 가능 (매칭률 분석에 사용)' if role=='resume' else 'PDF, DOCX, HWP, PPTX, ZIP' }}</span></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="res-grid">
+    <div class="card">
+      <div class="card-h"><h3>AI 이력서 진단</h3>
+        <span class="sub">{{ analysis.updated if analysis else '기술력 · 경력 · 학력/자격 평가' }}</span>
+        <div class="right"><button class="btn sm soft" id="btnResume">{{ '↻ 다시 진단' if analysis else '✦ 진단 실행' }}</button></div></div>
+      <div class="md" id="resumeAnalysis">{% if not analysis %}<div class="muted">현재 이력서를 AI 컨설턴트가 분석해 점수표, 총평, 개선 방향, 합격 확률을 알려드립니다.</div>{% endif %}</div>
+    </div>
+
+    <div class="card files">
+      <div class="card-h"><h3>보관 서류함</h3><span class="sub">{{ files|length }}개</span></div>
+      <table class="jk-table">
+        <thead><tr><th>파일</th><th></th></tr></thead>
+        <tbody>
+        {% for f in files %}
+        <tr>
+          <td><div style="font-weight:600;word-break:break-all">{{ f.name }}</div>
+            <div class="muted" style="font-size:11.5px">{{ f.source }} · {{ (f.size/1024)|round|int if f.exists else '없음' }}{{ 'KB' if f.exists }}
+            {% if f.id==state.resume %}<span class="tag green">이력서</span>{% endif %}
+            {% if f.id==state.portfolio %}<span class="tag blue">포트폴리오</span>{% endif %}</div></td>
+          <td class="nowrap" style="text-align:right">
+            {% if f.exists %}
+              {% if f.id != state.resume and f.name.lower().endswith('.pdf') %}<button class="btn sm use" data-id="{{ f.id }}" data-role="resume">이력서로</button>{% endif %}
+              {% if f.id != state.portfolio %}<button class="btn sm use" data-id="{{ f.id }}" data-role="portfolio">포트폴리오로</button>{% endif %}
+              {% if f.id.startswith('up:') %}<button class="btn sm danger del" data-id="{{ f.id }}">삭제</button>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  {% if analysis %}$('#resumeAnalysis').html(md({{ analysis.text|tojson }}));{% endif %}
+  const reload = () => loadPage('/resume', false);
+
+  $('.dz-role').each(function(){ bindDropzone($(this), $(this).data('role'), reload); });
+
+  $('.use').on('click', function(){
+    const d = $(this).data();
+    $.ajax({url:'/api/files/use', method:'POST', contentType:'application/json', data: JSON.stringify({id:d.id, role:d.role})})
+      .done(r => { refreshSide(r.state); toast('변경되었습니다.', 'ok'); reload(); })
+      .fail(xhr => toast(ajaxError(xhr), 'err'));
+  });
+  $('.del').on('click', function(){
+    if(!confirm('이 파일을 삭제할까요?')) return;
+    $.ajax({url:'/api/files/delete', method:'POST', contentType:'application/json', data: JSON.stringify({id:$(this).data('id')})})
+      .done(r => { refreshSide(r.state); toast('삭제되었습니다.', 'ok'); reload(); })
+      .fail(xhr => toast(ajaxError(xhr), 'err'));
+  });
+  $('#btnResume').on('click', function(){
+    const $b = $(this); btnLoading($b, true, '진단 중...');
+    $('#resumeAnalysis').html('<div class="muted"><span class="spinner"></span> 이력서를 분석하고 있습니다...</div>');
+    $.ajax({url:'/api/resume/analyze', method:'POST'})
+      .done(r => $('#resumeAnalysis').html(md(r.result)))
+      .fail(xhr => $('#resumeAnalysis').html('<div class="tag red">' + esc(ajaxError(xhr)) + '</div>'))
+      .always(() => btnLoading($b, false));
+  });
+})();
+</script>
